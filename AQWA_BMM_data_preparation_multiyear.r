@@ -139,215 +139,157 @@ obs.cov.eff <- ifelse(is.na(obs.cov.eff),0,1)
 
 
 
-# ######################################################################################################
-# # 
-# # 3. MANIPULATE SITE AND OBSERVATION COVARIATE DATA ---------------------------
-# # 
-# #######################################################################################################
-# 
-# head(surveys)
-# surveys$Transect<-paste(surveys$Transect_ID,surveys$year ,sep = "_")		# create new unique variable for year and transect
-# surveys<-surveys[order(surveys$Transect,surveys$Count,decreasing=F),]
-# surveys_red<-surveys[,c(10,2,3:8)]								# retained only columns with relevant obsCovariates
-# head(surveys_red)
-# 
-# 
-# ###### TAKE MEAN VALUES OF HABITAT DATA ACROSS BLOCKS ####################################
-# head(sites)
-# str(sites)
-# surv<-aggregate(tree_height~Transect_ID+Year, data=sites, FUN='mean')
-# surv$Transect<-paste(surv$Transect_ID,surv$Year ,sep = "_")
-# sites$Transect<-paste(sites$Transect_ID,sites$Year ,sep = "_")
-# 
-# for (i in surv$Transect){
-# surv$veg1[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Veg_height==1))[1]/5
-# surv$veg2[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Veg_height==2))[1]/5
-# surv$veg3[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Veg_height==3))[1]/5
-# surv$veg4[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Veg_height==4))[1]/5
-# 
-# surv$wat1[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Water==1))[1]/5
-# surv$wat2[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Water==2))[1]/5
-# surv$wat3[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Water==3))[1]/5
-# surv$wat4[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Water==4))[1]/5
-# 
-# surv$lit1[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Dead_vegetation==1))[1]/5
-# surv$lit2[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Dead_vegetation==2))[1]/5
-# surv$lit3[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Dead_vegetation==3))[1]/5
-# surv$lit4[surv$Transect==i]<-dim(subset(sites[sites$Transect==i,], Dead_vegetation==4))[1]/5
-# }
-# head(surv)
-# dim(surv)
-# 
-# 
-# 
-# 
-# ######################################################################################################
-# # 
-# # 3. CREATE SITE LEVEL COVARIATES FOR ABUNDANCE AND STANDARDIZE THEM -----------------
-# # 
-# #######################################################################################################
-# 
-# 
-# ## SORT THE TABLES SO THEY ALL HAVE THE SAME ORDER
-# 
-# siteCov<-sites[order(sites$Transect, decreasing=F),] 
-# head(siteCov)
-# 
-# ### STANDARDISE SITE COVARIATES FOR USE IN WINBUGS
-# 
-# meantree<-mean(siteCov$tree_height, na.rm = TRUE)
-# sdtree<-sd(siteCov$tree_height, na.rm = TRUE)
-# siteCov$tree_height<-(siteCov$tree_height-meantree)/sdtree
-# 
-# 
-# #### CAST THE SITE COV DATA FRAME INTO MATRIX WITH 1 COLUMN PER YEAR
-# siteCovList<-array(NA, dim=c(nsites,nyears, 13))
-# 
-# for (col in 3:15){
-# b<-siteCov[,c(1,2,col)]
-# dis<-cast(b, Transect_ID~Year)							# pivot table to create data frame with one line per transect per year, and each column reflecting the observations per distance band on each count survey
-# dis<-dis[order(dis$Transect_ID,decreasing=F),]
-# # fix(dis)
-# # head(dis)
-# siteCovList[,,(col-2)]<-as.matrix(dis[,2:(nyears+1)], dimnames=NULL)
-# }
-# #treeheight<-siteCovList[,,1]
-# veg1<-siteCovList[,,2]
-# veg2<-siteCovList[,,3]
-# veg3<-siteCovList[,,4]
-# veg4<-siteCovList[,,5]
-# 
-# wat1<-siteCovList[,,6]
-# wat2<-siteCovList[,,7]
-# wat3<-siteCovList[,,8]
-# wat4<-siteCovList[,,9]
-# 
-# lit1<-siteCovList[,,10]
-# lit2<-siteCovList[,,11]
-# lit3<-siteCovList[,,12]
-# lit4<-siteCovList[,,13]
-# 
-# 
-# ######################################################################################################
-# # 
-# # 4. CREATE OBSERVATION LEVEL COVARIATE ARRAYS FOR DETECTION AND STANDARDIZE THEM ------------------
-# # 
-# #######################################################################################################
-# 
-# ## SORT THE TABLES SO THEY ALL HAVE THE SAME ORDER
-# 
-# obsCov<-surveys_red[order(surveys_red$Transect, decreasing=F),] 
-# head(obsCov)
-# 
-# 
-# ### STANDARDIZE COVARIATES FOR WINBUGS
-# 
-# meant<-mean(obsCov$MeanTemperatureC, na.rm = TRUE)
-# sdt<-sd(obsCov$MeanTemperatureC, na.rm = TRUE)
-# obsCov$temp<-(obsCov$MeanTemperatureC-meant)/sdt
-# 
-# meant<-mean(obsCov$ MeanWindSpeedKmh, na.rm = TRUE)
-# sdt<-sd(obsCov$MeanWindSpeedKmh, na.rm = TRUE)
-# obsCov$wind<-(obsCov$ MeanWindSpeedKmh-meant)/sdt
-# 
-# meant<-mean(obsCov$Precipitationmm, na.rm = TRUE)
-# sdt<-sd(obsCov$Precipitationmm, na.rm = TRUE)
-# obsCov$rain<-(obsCov$Precipitationmm-meant)/sdt
-# 
-# meant<-mean(obsCov$Day, na.rm = TRUE)
-# sdt<-sd(obsCov$Day, na.rm = TRUE)
-# obsCov$Day<-(obsCov$Day-meant)/sdt
-# 
-# 
-# ### create array for each covariate
-# 
-# rain<-array(NA, dim=c(nsites,3,nyears))
-# wind<-array(NA, dim=c(nsites,3,nyears))
-# temp<-array(NA, dim=c(nsites,3,nyears))
-# day<-array(NA, dim=c(nsites,3,nyears))
-# 
-# 
-# ### fill in array for each covariate
-# for (y in 2011:YEAR){
-# obsC<-subset(obsCov, year==y)
-# #obsC<-merge(siteCov,obsC, by="Transect",all.x=T)		## abandoned. ensured NA for counts that did not take place and ensured proper size of array
-# 
-# y<-match(y,c(2011:YEAR))						## translates the year (2011, 2012, etc.) into consecutive number (1,2,...) for array dimensions
-# x<-cast(obsC, Transect ~ Count, value='temp')
-# x2<-as.matrix(x[,2:4])
-# temp[,,y]<-x2
-# 
-# x<-cast(obsC, Transect ~ Count, value='rain')
-# rain[,,y]<-as.matrix(x[,2:4])
-# 
-# x<-cast(obsC, Transect ~ Count, value='wind')
-# wind[,,y]<-as.matrix(x[,2:4])
-# 
-# x<-cast(obsC, Transect ~ Count, value='Day')
-# day[,,y]<-as.matrix(x[,2:4])
-# }
-# 
-# 
-# 
-# ######################################################################################################
-# # 
-# # 5. REPLACE ALL NA IN COVARIATES otherwise "undefined node" error ------------------
-# # 
-# #######################################################################################################
-# 
-# 
-# veg1[is.na(veg1)]<-0
-# veg4[is.na(veg4)]<-0
-# veg2[is.na(veg2)]<-0
-# veg3[is.na(veg3)]<-0
-# veg23<-veg2+veg3
-# 
-# lit1[is.na(lit1)]<-0
-# lit4[is.na(lit4)]<-0
-# lit2[is.na(lit2)]<-0
-# lit3[is.na(lit3)]<-0
-# 
-# wat1[is.na(wat1)]<-0
-# wat4[is.na(wat4)]<-0
-# wat2[is.na(wat2)]<-0
-# wat3[is.na(wat3)]<-0
-# 
-# for (d in 1:nyears){							### replace missing dates with mean for each survey round in each year
-# day[is.na(day[,1,d]),1,d]<-mean(day[,1,d], na.rm=T)
-# day[is.na(day[,2,d]),2,d]<-mean(day[,2,d], na.rm=T)
-# day[is.na(day[,3,d]),3,d]<-mean(day[,3,d], na.rm=T)
-# temp[is.na(temp[,1,d]),1,d]<-mean(temp[,1,d], na.rm=T)
-# temp[is.na(temp[,2,d]),2,d]<-mean(temp[,2,d], na.rm=T)
-# temp[is.na(temp[,3,d]),3,d]<-mean(temp[,3,d], na.rm=T)
-# wind[is.na(wind[,1,d]),1,d]<-mean(wind[,1,d], na.rm=T)
-# wind[is.na(wind[,2,d]),2,d]<-mean(wind[,2,d], na.rm=T)
-# wind[is.na(wind[,3,d]),3,d]<-mean(wind[,3,d], na.rm=T)
-# rain[is.na(rain[,1,d]),1,d]<-mean(rain[,1,d], na.rm=T)
-# rain[is.na(rain[,2,d]),2,d]<-mean(rain[,2,d], na.rm=T)
-# rain[is.na(rain[,3,d]),3,d]<-mean(rain[,3,d], na.rm=T)
-# }
-# 
-# 
-# ######################################################################################################
-# # 
-# # 6. CREATE INPUT DATA FOR JAGS ------------------------
-# # 
-# #######################################################################################################
-# 
-# # check data dimensions
-# dim(AQWA.y)
-# dim(veg2)
-# dim(lit2)
-# dim(veg4)
-# dim(lit4)
-# dim(wat4)
-# 
-# 
-# dim(day)
-# dim(wind)
-# dim(rain)
-# dim(temp)
-# 
+######################################################################################################
+#
+# 3. PREPARE SITE AND OBSERVATION COVARIATES FOR EXPLORATORY N-MIXTURE MODELS IN 'unmarked' ----------
+#
+#######################################################################################################
+## habitat is recorded per 200 m section (5 per transect) once per year from 2012 (NO habitat data in 2011)
+## in 11 transect-years habitat was recorded in two controls - these records are averaged
+## all habitat variables are ordered categories (see sheet 'Guildelines' in data/Monitoring data 2011-2025.xlsx):
+##   Av_veget_height 1-<40cm, 2-41-80cm, 3-81-120cm, 4->120cm
+##   Water_level     1-below ground, 2-appears if stomped, 3-up to 15cm, 4->15cm
+##   Litter          1-<10%, 2-10-50%, 3-51-100%, 4-100% and >15cm thick
+##   Reed            1-<5%, 2-6-50%, 3->50%
+##   Trees_shrubs    1-up to 5%, 2-6-30%, 3->30%
+##   Clumps_of_veg   1-lack, 2-<25%, 3-25-75%, 4->75%
+##   Ruts            1-no signs, 2-scarce, 3-many
+##   Nest_place      1-lack or scarce, 2-multiple
+##   Use_type        1-mowing, 2-grazing, 3-mowing+grazing, 4-no use, 5-other
+##   When_used       1-last year, 2-two or more years ago, 3-not relevant
+##   Tree_shrub_spec 1-willow, 2-birch, 3-alder, 4-not relevant
+## each ordinal variable is summarised per transect-year in two ways:
+##   (a) mean category score across sections (e.g. 'veg')
+##   (b) proportion of sections in each category (e.g. 'veg_p1'...'veg_p4', as veg1-veg4 in the 2013 analysis)
+
+
+## 3.1. CLEAN SECTION-LEVEL HABITAT DATA -----------------------------------------
+
+### set codes outside the documented range to NA (e.g. Reed=0, Ruts=0, Nest_place=3)
+hab_codes<-list(Use_type=1:5, When_used=1:3, Ruts=1:3, Clumps_of_vegetation=1:4,
+                Av_veget_height=1:4, Trees_shrubs=1:3, Tree_shrub_spec=1:4,
+                Reed=1:3, Water_level=1:4, Litter=1:4, Nest_place=1:2)
+habsec<-hab %>% dplyr::filter(Transect!="")
+sapply(names(hab_codes), function(v) sum(!is.na(habsec[[v]]) & !(habsec[[v]] %in% hab_codes[[v]])))   ### number of invalid codes set to NA
+for (v in names(hab_codes)) {habsec[[v]][!(habsec[[v]] %in% hab_codes[[v]])]<-NA}
+
+habsec<-habsec %>%
+  rename(veg=Av_veget_height, wat=Water_level, lit=Litter, reed=Reed, tree=Trees_shrubs,
+         clump=Clumps_of_vegetation, ruts=Ruts, nest=Nest_place) %>%
+  mutate(mown=as.integer(Use_type %in% c(1,3)),                       ### binary land use indicators per section
+         grazed=as.integer(Use_type %in% c(2,3)),
+         unused=as.integer(Use_type==4),
+         used_lastyear=as.integer(When_used==1),
+         willow=as.integer(Tree_shrub_spec==1),
+         birch=as.integer(Tree_shrub_spec==2),
+         alder=as.integer(Tree_shrub_spec==3),
+         tree_height=ifelse(Tree_shrub_spec %in% 4, 0, Tree_shrub_av_height)) %>%   ### no trees/shrubs = 0 cm
+  mutate(across(c(mown,grazed,unused), ~ifelse(is.na(Use_type), NA, .x)),
+         used_lastyear=ifelse(is.na(When_used), NA, used_lastyear),
+         across(c(willow,birch,alder), ~ifelse(is.na(Tree_shrub_spec), NA, .x)))
+
+
+## 3.2. SUMMARISE HABITAT PER TRANSECT AND YEAR ----------------------------------
+
+ord_vars<-c("veg","wat","lit","reed","tree","clump","ruts","nest")
+bin_vars<-c("mown","grazed","unused","used_lastyear","willow","birch","alder")
+
+siteCov.long<-habsec %>%
+  group_by(Year, Transect) %>%
+  summarise(across(all_of(ord_vars), list(p1=~mean(.x==1, na.rm=T), p2=~mean(.x==2, na.rm=T),
+                                          p3=~mean(.x==3, na.rm=T), p4=~mean(.x==4, na.rm=T)), .names="{.col}_{.fn}"),
+            across(all_of(c(ord_vars,bin_vars,"tree_height")), ~mean(.x, na.rm=T)),
+            nsections=n_distinct(Part_of_transect),
+            .groups="drop") %>%
+  mutate(across(where(is.numeric), ~ifelse(is.nan(.x), NA, .x)))
+
+### remove proportion columns for categories that do not exist (e.g. reed_p4, nest_p3)
+emptycats<-paste(rep(ord_vars,each=4), paste0("p",1:4), sep="_")
+emptycats<-emptycats[sapply(emptycats, function(v) all(siteCov.long[[v]] %in% c(0,NA)))]
+siteCov.long<-siteCov.long %>% select(-all_of(emptycats))
+covnames<-setdiff(names(siteCov.long), c("Year","Transect","nsections"))
+head(siteCov.long)
+summary(siteCov.long)
+
+
+## 3.3. CAST SITE COVARIATES INTO TRANSECT x YEAR MATRICES (SAME ORDER AS AQWA.y) ----
+
+transects<-dimnames(AQWA.y)[[1]]
+yearnames<-dimnames(AQWA.y)[[3]]
+nsites<-length(transects)
+nyears<-length(yearnames)
+
+sitegrid<-expand_grid(Year=as.integer(yearnames), Transect=transects) %>%   ### Transect varies fastest within Year
+  left_join(siteCov.long, by=c("Year","Transect"))
+
+siteCovList<-lapply(setNames(covnames,covnames), function(v)
+  matrix(sitegrid[[v]], nrow=nsites, ncol=nyears, dimnames=list(transects,yearnames)))
+siteCovList$veg[1:5,]     ### check: one row per transect, one column per year; 2011 is all NA
+
+
+## 3.4. OBSERVATION COVARIATES (TRANSECT x CONTROL x YEAR) -------------------------
+## no weather or observer data are available in the raw data - only survey date and survey round
+
+obs.cov.round<-array(rep(as.integer(dimnames(AQWA.y)[[2]]), each=nsites), dim=dim(AQWA.y), dimnames=dimnames(AQWA.y))
+obs.cov.round[is.na(AQWA.y)]<-NA
+dim(obs.cov.day)
+dim(obs.cov.round)
+
+
+## 3.5. STACK TRANSECT-YEARS AS 'SITES' FOR SINGLE-SEASON pcount MODELS --------------
+## each transect-year becomes one row; year and transect enter as site covariates
+
+y.stacked<-do.call(rbind, lapply(1:nyears, function(t) AQWA.y[,,t]))
+day.stacked<-do.call(rbind, lapply(1:nyears, function(t) obs.cov.day[,,t]))
+round.stacked<-do.call(rbind, lapply(1:nyears, function(t) obs.cov.round[,,t]))
+rownames(y.stacked)<-rownames(day.stacked)<-rownames(round.stacked)<-paste(sitegrid$Transect, sitegrid$Year, sep="_")
+
+siteCovs.stacked<-sitegrid %>%
+  mutate(year=Year-min(Year), yearF=factor(Year), Transect=factor(Transect)) %>%
+  as.data.frame()
+
+### remove transect-years without any count (transects TBB51-TBB80 in 2011)
+keep<-rowSums(!is.na(y.stacked))>0
+y.stacked<-y.stacked[keep,]
+day.stacked<-day.stacked[keep,]
+round.stacked<-round.stacked[keep,]
+siteCovs.stacked<-siteCovs.stacked[keep,]
+dim(y.stacked)
+
+### standardise continuous covariates (store mean and sd for back-transformation)
+scalevars<-c(covnames,"year")
+cov.scaling<-data.frame(covariate=c(scalevars,"day"),
+                        mean=c(sapply(siteCovs.stacked[scalevars], mean, na.rm=T), mean(day.stacked, na.rm=T)),
+                        sd=c(sapply(siteCovs.stacked[scalevars], sd, na.rm=T), sd(day.stacked, na.rm=T)))
+siteCovs.scaled<-siteCovs.stacked
+for (v in scalevars) {siteCovs.scaled[[v]]<-(siteCovs.stacked[[v]]-cov.scaling$mean[cov.scaling$covariate==v])/cov.scaling$sd[cov.scaling$covariate==v]}
+obsCovs.stacked<-list(day=(day.stacked-cov.scaling$mean[cov.scaling$covariate=="day"])/cov.scaling$sd[cov.scaling$covariate=="day"],
+                      round=matrix(as.character(round.stacked), nrow=nrow(round.stacked)))   ### character is converted to factor by unmarked
+
+### transect-years with complete CORE habitat data (2012-2025 only) - use for model selection with habitat covariates
+### nest, used_lastyear, tree_height and tree species have more missing transect-years (36-75) and are NOT in the core set
+### NOTE: unmarked drops sites with missing values in covariates used in a model, so compare models by AIC only on the SAME sites
+core.covs<-c(grep("^(veg|wat|lit|reed|tree|clump|ruts)", covnames, value=T), "mown","grazed","unused")
+core.covs<-setdiff(core.covs, "tree_height")
+hab.complete<-complete.cases(siteCovs.stacked[,core.covs])
+colSums(is.na(siteCovs.stacked[hab.complete,covnames]))   ### remaining NA in non-core covariates
+table(hab.complete, siteCovs.stacked$Year)
+
+
+## 3.6. CREATE unmarkedFramePCount OBJECTS (if 'unmarked' is installed) -------------
+
+if (requireNamespace("unmarked", quietly=TRUE)) {
+  umf.all<-unmarked::unmarkedFramePCount(y=y.stacked, siteCovs=siteCovs.scaled, obsCovs=obsCovs.stacked)
+  umf.hab<-unmarked::unmarkedFramePCount(y=y.stacked[hab.complete,], siteCovs=siteCovs.scaled[hab.complete,],
+                                         obsCovs=lapply(obsCovs.stacked, function(x) x[hab.complete,]))
+  summary(umf.hab)
+  ### example: m1<-unmarked::pcount(~day+round ~veg+wat+lit+year, data=umf.hab, K=max(y.stacked,na.rm=T)+50)
+} else {
+  message("Package 'unmarked' not installed - frames can be built later from y.stacked, siteCovs.scaled and obsCovs.stacked")
+}
+
+
+
 
 
 #### SAVE WORKSPACE
@@ -355,13 +297,15 @@ obs.cov.eff <- ifelse(is.na(obs.cov.eff),0,1)
 try(setwd("C:/Users/jba/OneDrive - Vogelwarte/Projects/Aquatic Warbler Steffen/Github repo/AQWA"),silent=T)
 try(setwd("C:/STEFFEN/OneDrive - Vogelwarte/ExternalCollaborations/AQWA"),silent=T)
 try(setwd("C:/Users/sop/OneDrive - Vogelwarte/ExternalCollaborations/AQWA"),silent=T)
-rm(AQWA_count,b,birds,bugs.dir,col,dis,i,meant,meantree,missing,obsC,obsCov,sdt,sdtree, siteCov, siteCovList,sites,startdate,surv,x,x2,y,YEAR)
+### remove temporary objects only (keeps AW, hab, AQWA.y, obs.cov.*, siteCov.long, siteCovList, *.stacked, cov.scaling, umf.*)
+rm(list=intersect(c("habsurveys","sites","sitegrid","keep","v","emptycats","scalevars","hab_codes","YEAR"), ls()))
 ls()
 save.image("data\\AQWA_trend_input.RData")
 
-bugs.data<-list(M = AQWA.y, nsite=nsites, nrep=3, primocc=seq(1:nyears), nyear=nyears,veg2=veg2,veg3=veg3,veg4=veg4, wat2=wat2,wat3=wat3,wat4=wat4)
-rm(AQWA.y,d,day,lit1,lit2,lit3,lit4,nsites,nyears,rain,temp,veg1,veg2,veg23,veg3,veg4,wat1,wat2,wat3,wat4,wind)
-save.image("C:\\STEFFEN\\MANUSCRIPTS\\Submitted\\AQWA_census\\PeerageofScience\\AquaticWarbler_monitoring_data.RData")
+### OBSOLETE (2013 manuscript; refers to covariates veg2, wat2 etc. that are now in siteCovList)
+# bugs.data<-list(M = AQWA.y, nsite=nsites, nrep=3, primocc=seq(1:nyears), nyear=nyears,veg2=veg2,veg3=veg3,veg4=veg4, wat2=wat2,wat3=wat3,wat4=wat4)
+# rm(AQWA.y,d,day,lit1,lit2,lit3,lit4,nsites,nyears,rain,temp,veg1,veg2,veg23,veg3,veg4,wat1,wat2,wat3,wat4,wind)
+# save.image("C:\\STEFFEN\\MANUSCRIPTS\\Submitted\\AQWA_census\\PeerageofScience\\AquaticWarbler_monitoring_data.RData")
 
 
 
