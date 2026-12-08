@@ -1,0 +1,55 @@
+AQWA N-mixture covariate selection (unmarked::pcount, P + (1|Transect) , K = 120 )
+Data: 1098 transect-years, 80 transects, 2012-2025 
+
+   model                                                                                                                                           
+1  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                     
+2  p(day + I(day^2) + yearF + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                           
+3  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4 + lit_p2 + lit_p3 + lit_p4)
+4  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + clump + mown + year)                               
+5  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + reed + clump + mown + year + lit_p2 + lit_p3 + lit_p4)          
+6  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + clump + ruts + mown + year)                        
+7  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + mown + year)                        
+8  p(day + I(day^2) + round + yearF + veg + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)             
+9  p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + mown + year)                                       
+10 p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)                 
+11 p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + ruts + mown + year)                                
+12 p(day + I(day^2) + round + yearF + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                   
+13 p(day + yearF + veg + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                                
+14 p(day + I(day^2) + yearF + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)                       
+15 p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + mown + year)                                
+16 p(day + yearF + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                                      
+17 p(day + I(day^2) + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + ruts + mown + year)                         
+18 p(day + I(day^2) + yearF) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                                  
+19 p(day + round + yearF + veg + reed) lambda(veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)                        
+20 p(day + I(day^2) + round + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)         
+21 p(day + I(day^2) + yearF + veg + reed) lambda(lit + reed + clump + mown + year + veg_p2 + veg_p3 + veg_p4 + wat_p2 + wat_p3 + wat_p4)           
+22 p(day + I(day^2) + round + yearF + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)               
+23 p(day + yearF + veg + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)                            
+24 p(day + yearF + reed) lambda(veg + I(veg^2) + wat + I(wat^2) + lit + reed + tree + clump + ruts + mown + year)                                  
+25 p(day + I(day^2) + yearF + veg + reed) lambda(wat + I(wat^2) + lit + reed + clump + mown + year + veg_p2 + veg_p3 + veg_p4)                     
+   nPars AIC      deltaAIC weight cum.weight SE.ok
+1  30    14577.32  0.00    0.2283 0.2283     TRUE 
+2  29    14578.25  0.93    0.1434 0.3717     TRUE 
+3  32    14578.53  1.21    0.1247 0.4964     TRUE 
+4  29    14578.92  1.60    0.1026 0.5990     TRUE 
+5  31    14579.97  2.65    0.0607 0.6597     TRUE 
+6  30    14580.00  2.68    0.0598 0.7195     TRUE 
+7  30    14580.56  3.24    0.0452 0.7647     TRUE 
+8  32    14581.13  3.81    0.0340 0.7987     TRUE 
+9  28    14581.42  4.10    0.0294 0.8281     TRUE 
+10 31    14581.57  4.25    0.0273 0.8554     TRUE 
+11 29    14581.82  4.50    0.0241 0.8795     TRUE 
+12 31    14582.09  4.77    0.0210 0.9005     TRUE 
+13 29    14582.15  4.83    0.0204 0.9209     TRUE 
+14 30    14582.16  4.84    0.0203 0.9412     TRUE 
+15 29    14583.42  6.10    0.0108 0.9520     TRUE 
+16 28    14583.45  6.13    0.0107 0.9627     TRUE 
+17 30    14583.81  6.49    0.0089 0.9716     TRUE 
+18 28    14584.92  7.60    0.0051 0.9767     TRUE 
+19 31    14585.30  7.98    0.0042 0.9809     TRUE 
+20 33    14585.42  8.09    0.0040 0.9849     TRUE 
+21 31    14585.95  8.63    0.0031 0.9880     TRUE 
+22 32    14586.02  8.70    0.0029 0.9909     TRUE 
+23 30    14586.45  9.13    0.0024 0.9933     TRUE 
+24 29    14587.36 10.04    0.0015 0.9948     TRUE 
+25 30    14587.45 10.13    0.0014 0.9962     TRUE 
