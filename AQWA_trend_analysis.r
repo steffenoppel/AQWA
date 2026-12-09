@@ -3,7 +3,7 @@
 #######################################################################################################################################
 # written by steffen.oppel@rspb.org.uk
 # adapted in January 2026 to data up to 2025
-# so far no attempt to include covariates
+
 
 ## update 10 Dec 2026
 ## expanded data preparation to include site- and observation-level values for covariates in AQWA_BMM_data_preparation_multiyear.r
@@ -42,42 +42,87 @@ str(y)
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ## 2.1. Specify model in BUGS language ------
+## covariates of the top model from AQWA_unmarked_covariate_selection.r (all standardised with the means and SDs in 'cov.scaling'):
+##   detection: p0[year] (= yearF) + day + day^2 + veg + reed
+##   abundance: year (trend) + veg + veg^2 + lit + reed + clump + mown + wat_p2 + wat_p3 + wat_p4 + random transect effect
+## habitat covariates are in array habcov[transect, year, k] with k: 1=veg, 2=lit, 3=reed, 4=clump, 5=mown, 6=wat_p2, 7=wat_p3, 8=wat_p4
+## there are no habitat data in 2011 and a few transect-years lack data: missing values are imputed in the model from a transect-specific mean
+
 sink("models/NmixTrend_covariates.jags")
 cat("
 model{
 
-  # Priors
-    loglam~dunif(-5,5)					##	mean abundance prior
-    trend~dunif(-10,10)					##    trend prior
+  # PRIORS FOR ABUNDANCE ---------------------------------------------------
+    loglam~dunif(-5,5)					## mean log abundance at mean covariate values
+    trend~dnorm(0,0.01)					## trend per SD of (standardised) year
+    beta.veg~dnorm(0,0.01)				## vegetation height (linear)
+    beta.veg2~dnorm(0,0.01)				## vegetation height (quadratic)
+    beta.lit~dnorm(0,0.01)				## litter
+    beta.reed~dnorm(0,0.01)				## reed cover
+    beta.clump~dnorm(0,0.01)			## vegetation clumps
+    beta.mown~dnorm(0,0.01)				## proportion of sections mown
+    beta.wat2~dnorm(0,0.01)				## proportion of sections with water level category 2
+    beta.wat3~dnorm(0,0.01)				## proportion of sections with water level category 3
+    beta.wat4~dnorm(0,0.01)				## proportion of sections with water level category 4
 
     for(i in 1:nsite){
-      lam.site[i]~dnorm(0,tau.site)T(-20, 20)		## needs to be T(-20, 20) in JAGS
+      lam.site[i]~dnorm(0,tau.site)T(-20, 20)		## random transect effect; needs to be T(-20, 20) in JAGS
     }
     tau.site<-1/(sigma.site*sigma.site)
     sigma.site~dunif(0,10)
+
+
+  # PRIORS FOR DETECTION ---------------------------------------------------
     for(year in 1:nyear){
-      p0[year]~dunif(0,1)
+      p0[year]~dunif(0,1)					## annual detection probability at mean date, veg and reed
       logitp0[year]<-log(p0[year]/(1-p0[year]))
     }
+    alpha.day~dnorm(0,0.01)				## survey date (linear)
+    alpha.day2~dnorm(0,0.01)			## survey date (quadratic)
+    alpha.veg~dnorm(0,0.01)				## vegetation height
+    alpha.reed~dnorm(0,0.01)			## reed cover
     tau.lp<-1/(sigma.p*sigma.p)
     sigma.p~dunif(0,10)
 
 
-  # State and observation models
+  # IMPUTATION OF MISSING HABITAT COVARIATES ------------------------------
+    for(k in 1:ncov){
+      tau.cov[k]<-1/(sigma.cov[k]*sigma.cov[k])
+      sigma.cov[k]~dunif(0,10)
+      for(i in 1:nsite){
+        mu.cov[i,k]~dnorm(0,0.01)			## transect-specific mean of covariate k
+        for(year in 1:nyear){
+          habcov[i,year,k]~dnorm(mu.cov[i,k],tau.cov[k])		## observed values are data, missing values are imputed
+        }
+      }
+    }
+
+
+  # STATE AND OBSERVATION MODELS -------------------------------------------
     for(year in 1:nyear){
       for(i in 1:nsite){
-        log(lambda[i,year])<- loglam + trend*primocc[year]+lam.site[i]		## 'primocc' is the primary occasion - here: years
-        #log(lambda[i,year])<- loglam + lam.site[i]
+        log(lambda[i,year])<- loglam + trend*yr[year] + lam.site[i] +
+                              beta.veg*habcov[i,year,1] + beta.veg2*pow(habcov[i,year,1],2) +
+                              beta.lit*habcov[i,year,2] + beta.reed*habcov[i,year,3] +
+                              beta.clump*habcov[i,year,4] + beta.mown*habcov[i,year,5] +
+                              beta.wat2*habcov[i,year,6] + beta.wat3*habcov[i,year,7] + beta.wat4*habcov[i,year,8]
         N[i,year]~dpois(lambda[i,year])
 
         for(t in 1:nrep){
           M[i,t,year] ~ dbin(p[i,t,year],N[i,year])
           p[i,t,year] <- exp(lp[i,t,year])/(1+exp(lp[i,t,year]))
           lp[i,t,year] ~ dnorm(mu.lp[i,t,year], tau.lp)T(-20, 20) # H.c.
-          mu.lp[i,t,year]<-logitp0[year]
+          mu.lp[i,t,year]<-logitp0[year] + alpha.day*day[i,t,year] + alpha.day2*pow(day[i,t,year],2) +
+                           alpha.veg*habcov[i,year,1] + alpha.reed*habcov[i,year,3]
         }
       }
     }
+
+
+  # DERIVED PARAMETERS -----------------------------------------------------
+    trend.annual<-trend/sd.year			## trend on log scale per year
+    popgrowth<-exp(trend.annual)		## mean annual population growth rate
+
 
   # Computation of fit statistic (Bayesian p-value)
   # Fit statistic for observed data
@@ -108,19 +153,55 @@ model{
 sink()
 
 
-## 2.2. Bundle data, initial values and specify monitored parameters -----------
+## 2.2. Prepare covariates, bundle data, initial values and specify monitored parameters -----------
 R = nrow(y)
 T = ncol(y)
 nyears = dim(y)[3]
-jags.data <- list(M = y, nsite = R, nrep = T, nyear=nyears, primocc=seq(1:nyears))
+
+## standardise covariates with the same means and SDs as in the unmarked models, so that coefficients are comparable
+scale_cov <- function(x, v) (x - cov.scaling$mean[cov.scaling$covariate==v]) / cov.scaling$sd[cov.scaling$covariate==v]
+
+## habitat covariates: array transect x year x covariate (same transect and year order as y)
+hab.vars <- c("veg","lit","reed","clump","mown","wat_p2","wat_p3","wat_p4")		## order must match k in JAGS model
+habcov <- array(NA, dim = c(R, nyears, length(hab.vars)), dimnames = list(dimnames(y)[[1]], dimnames(y)[[3]], hab.vars))
+for (v in hab.vars) {
+  habcov[,,v] <- scale_cov(siteCovList[[v]][dimnames(y)[[1]], dimnames(y)[[3]]], v)
+}
+apply(is.na(habcov), c(2,3), sum)		## number of missing (= imputed) transects per year and covariate
+
+## survey date: standardised; dates are only missing where no count was done, these are set to the mean (0)
+day <- scale_cov(obs.cov.day[dimnames(y)[[1]], dimnames(y)[[2]], dimnames(y)[[3]]], "day")
+stopifnot(sum(is.na(day) & !is.na(y)) == 0)
+day[is.na(day)] <- 0
+
+## standardised year (as 'year' in unmarked models, where year = Year - 2011)
+yr <- scale_cov(as.numeric(dimnames(y)[[3]]) - 2011, "year")
+sd.year <- cov.scaling$sd[cov.scaling$covariate=="year"]
+
+jags.data <- list(M = y, nsite = R, nrep = T, nyear = nyears,
+                  yr = yr, sd.year = sd.year,
+                  habcov = habcov, ncov = length(hab.vars),
+                  day = day)
 
 # Initial values
 Nst <- apply(ifelse(is.na(y),0,y), c(1, 3), max) + 1
 Nst[is.na(Nst)] <- 1
-inits <- function(){list(N = Nst, loglam = runif(1, -3, 3), sigma.site = runif(1, 0, 1), p0 = runif(nyears, 0, 1))}
+habcov.init <- array(ifelse(is.na(habcov), 0, NA), dim = dim(habcov))		## inits only for missing covariate values
+inits <- function(){list(N = Nst, loglam = runif(1, -1, 1), trend = runif(1, -0.1, 0.1),
+                         beta.veg = runif(1, -0.1, 0.1), beta.veg2 = runif(1, -0.1, 0.1), beta.lit = runif(1, -0.1, 0.1),
+                         beta.reed = runif(1, -0.1, 0.1), beta.clump = runif(1, -0.1, 0.1), beta.mown = runif(1, -0.1, 0.1),
+                         beta.wat2 = runif(1, -0.1, 0.1), beta.wat3 = runif(1, -0.1, 0.1), beta.wat4 = runif(1, -0.1, 0.1),
+                         sigma.site = runif(1, 0, 1), sigma.p = runif(1, 0, 1), p0 = runif(nyears, 0.2, 0.8),
+                         alpha.day = runif(1, -0.1, 0.1), alpha.day2 = runif(1, -0.1, 0.1),
+                         alpha.veg = runif(1, -0.1, 0.1), alpha.reed = runif(1, -0.1, 0.1),
+                         mu.cov = matrix(0, R, length(hab.vars)), sigma.cov = rep(1, length(hab.vars)),
+                         habcov = habcov.init)}
 
 # Parameters monitored
-parameters <- c("loglam","lam.site","totalN","N", "fit", "fit.new","trend")
+parameters <- c("loglam","trend","trend.annual","popgrowth",
+                "beta.veg","beta.veg2","beta.lit","beta.reed","beta.clump","beta.mown","beta.wat2","beta.wat3","beta.wat4",
+                "p0","alpha.day","alpha.day2","alpha.veg","alpha.reed",
+                "sigma.site","sigma.p","lam.site","totalN","N", "fit", "fit.new")
 
 # MCMC settings
 ni <- 50000				## fit statistic needs >400000 to converge!!
@@ -133,7 +214,7 @@ nc <- 3
 trend.model <- jags(jags.data,
                   inits,
                   parameters,
-                  "models/NmixTrend.jags",
+                  "models/NmixTrend_covariates.jags",
                   n.chains = nc, n.thin = nt, n.iter = ni, n.burnin = nb, n.cores=nc, parallel=T)
 
 
