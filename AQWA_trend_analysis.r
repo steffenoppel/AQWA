@@ -5,10 +5,12 @@
 # adapted in January 2026 to data up to 2025
 # so far no attempt to include covariates
 
-## NEED TO DO:
-## expand data preparation to include site- and observation-level values for covariates (veg height, water level, litter, nest_place - note that these are all ordered categories!)
-## fit exploratory models in 'unmarked' to assess which covariate relationships are best for detection and site abundance
-## select top model and build in habitat covariates into detection and abundance part of trend model
+## update 10 Dec 2026
+## expanded data preparation to include site- and observation-level values for covariates in AQWA_BMM_data_preparation_multiyear.r
+## fitted exploratory models in 'unmarked' to assess which covariate relationships are best for detection and site abundance in AQWA_unmarked_covariate_selection.r
+## selected top model to build into trend model:
+# detection: (day + I(day^2) + yearF + veg + reed)
+# abundance: (veg + I(veg^2) + lit + reed + clump + mown + year + wat_p2 + wat_p3 + wat_p4)  
 
 
 
@@ -40,7 +42,7 @@ str(y)
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ## 2.1. Specify model in BUGS language ------
-sink("models/NmixTrend.jags")
+sink("models/NmixTrend_covariates.jags")
 cat("
 model{
 
