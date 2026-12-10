@@ -40,13 +40,48 @@ mean.p[1] ~ dnorm(0.57, 1/(0.04^2))                  # resighting probability fo
 mean.p[2] ~ dnorm(0.26, 1/(0.04^2))T(0,)            # resighting probability for females
 
 
-# PRIORS FOR OBSERVATION MODEL
+# PRIORS FOR OBSERVATION MODEL (DETECTION OF SINGING MALES)
 for(year in 1:ncountyears){
-  p0.count[year]~dunif(0,1)
+  p0.count[year]~dunif(0,1)                  ## annual detection probability at mean date, veg and reed
   logitp0.count[year]<-log(p0.count[year]/(1-p0.count[year]))
 }
+alpha.day~dnorm(0,0.01)				## survey date (linear)
+alpha.day2~dnorm(0,0.01)			## survey date (quadratic)
+alpha.veg~dnorm(0,0.01)				## vegetation height
+alpha.reed~dnorm(0,0.01)			## reed cover
 tau.lp.count<-1/(sigma.p.count*sigma.p.count)
 sigma.p.count~dunif(0,10)
+
+
+# PRIORS FOR HABITAT EFFECTS ON DISTRIBUTION OF MALES AMONG TRANSECTS
+beta.veg~dnorm(0,0.01)				## vegetation height (linear)
+beta.veg2~dnorm(0,0.01)				## vegetation height (quadratic)
+beta.lit~dnorm(0,0.01)				## litter
+beta.reed~dnorm(0,0.01)				## reed cover
+beta.clump~dnorm(0,0.01)			## vegetation clumps
+beta.mown~dnorm(0,0.01)				## proportion of sections mown
+beta.wat2~dnorm(0,0.01)				## proportion of sections with water level category 2
+beta.wat3~dnorm(0,0.01)				## proportion of sections with water level category 3
+beta.wat4~dnorm(0,0.01)				## proportion of sections with water level category 4
+
+for(i in 1:nsite){
+  lam.site[i]~dnorm(0,tau.site)T(-20, 20)		## random transect effect
+}
+tau.site<-1/(sigma.site*sigma.site)
+sigma.site~dunif(0,10)
+
+
+# IMPUTATION OF MISSING HABITAT COVARIATES
+for(k in 1:ncov){
+  tau.cov[k]<-1/(sigma.cov[k]*sigma.cov[k])
+  sigma.cov[k]~dunif(0,10)
+  for(i in 1:nsite){
+    mu.cov[i,k]~dnorm(0,0.01)			## transect-specific mean of covariate k
+    for(year in 1:ncountyears){
+      habcov[i,year,k]~dnorm(mu.cov[i,k],tau.cov[k])		## observed values are data, missing values are imputed
+    }
+  }
+}
 
 
 
@@ -121,19 +156,31 @@ for (t in 2:ncountyears){
    	 Ntot[1,year] <- NadSurv[1,year] + N1[1,year]								## total population
 	   Ntotobs[year] <- max(1,(Ntot[1,year]))*prop.males				## only males are counted, which is 56% of population
 	   Ntotrd[year] <- round(Ntotobs[year])
-	   
+
 	   # N[1:nsite,year] ~ dmulti(prop.site[1:nsite,year], Ntotrd[year])   ## to enforce that site-specific abundances add up to total
-	   
+
+	   ## relative habitat suitability of each transect (no intercept and no year effect, because they cancel out in the proportion)
       for(i in 1:nsite){
-        N[i,year]~dpois(max(0.0005,prop.site[i,year])*Ntotrd[year])            ## poisson instead of binomial to allow count error in both directions due to flexible portioning of pop among count transects
+        log(hab.suit[i,year])<- lam.site[i] +
+                              beta.veg*habcov[i,year,1] + beta.veg2*pow(habcov[i,year,1],2) +
+                              beta.lit*habcov[i,year,2] + beta.reed*habcov[i,year,3] +
+                              beta.clump*habcov[i,year,4] + beta.mown*habcov[i,year,5] +
+                              beta.wat2*habcov[i,year,6] + beta.wat3*habcov[i,year,7] + beta.wat4*habcov[i,year,8]
+      }
+
+      for(i in 1:nsite){
+        prop.site[i,year] <- hab.suit[i,year]/sum(hab.suit[1:nsite,year])     ## proportion of counted males expected on transect i
+        N[i,year]~dpois(prop.site[i,year]*Ntotrd[year])            ## poisson instead of binomial to allow count error in both directions due to flexible portioning of pop among count transects
 
         for(t in 1:nrep){
           y[i,t,year] ~ dbin(p.count[i,t,year],N[i,year])
           p.count[i,t,year] <- exp(lp.count[i,t,year])/(1+exp(lp.count[i,t,year]))
           lp.count[i,t,year] ~ dnorm(mu.lp.count[i,t,year], tau.lp.count)T(-20, 20) # H.c.
-          mu.lp.count[i,t,year]<-logitp0.count[year]
+          mu.lp.count[i,t,year]<-logitp0.count[year] + alpha.day*day[i,t,year] + alpha.day2*pow(day[i,t,year],2) +
+                                 alpha.veg*habcov[i,year,1] + alpha.reed*habcov[i,year,3]
         }
       }
+      totalN.count[year]<-sum(N[1:nsite,year])         ## total number of males on all transects
     }
    
 

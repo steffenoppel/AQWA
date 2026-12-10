@@ -10,9 +10,15 @@
 
 # update on 16 Nov 2026: attempt to include count data into population model
 
+# update on 10 Dec 2026: included the habitat covariates of the trend model (AQWA_trend_analysis.r) into the count submodel
+# detection: p0.count[year] + day + day^2 + veg + reed  (identical to trend model)
+# abundance: total number of males (Ntot*prop.males) comes from the demographic process, and is distributed among transects
+#            according to habitat: veg + veg^2 + lit + reed + clump + mown + wat_p2 + wat_p3 + wat_p4 + random transect effect
+#            (replaces the empirical proportion of birds per transect 'prop.site'; no intercept or year trend, because these are
+#             given by the demographic process and cancel out of the proportions)
+
 
 ## NEED TO DO:
-## add habitat covariates into observation model (once successfully implemented in trenbd model)
 ## add those habitat covariates into future projection scenarios to extrapolate abundance
 ## estimate future population trend under extraction scenarios
 ## include additional survival and fecundity data from Justyna Kubacka (once available)
@@ -35,8 +41,8 @@ select<-dplyr::select
 # 
 ##############################################################################
 try(setwd("C:/Users/jba/OneDrive - Vogelwarte/Projects/Aquatic Warbler Steffen/Github repo/AQWA"),silent=T)
-try(setwd("C:/STEFFEN/OneDrive - Vogelwarte/AQWA"),silent=T)
-try(setwd("C:/Users/sop/OneDrive - Vogelwarte/AQWA"),silent=T)
+try(setwd("C:/STEFFEN/OneDrive - Vogelwarte/ExternalCollaborations/AQWA"),silent=T)
+try(setwd("C:/Users/sop/OneDrive - Vogelwarte/ExternalCollaborations/AQWA"),silent=T)
 
 
 ## replaced counts from GER with the actual transect surveys from Biebrza (prepared in script AQWA_BMM_data_preparation_multiyear.r)
@@ -104,13 +110,34 @@ nprojyears <- 25
 # y <- AW$Nmales+2408		# MADE UP NUMBER TO MATCH COUNT IN 2024
 
 
-## 1.2. manipulate count data and calculate proportion in site ------------------------------------
+## 1.2. prepare habitat and survey covariates (identical to AQWA_trend_analysis.r) ------------------------------------
+## covariates of the top model from AQWA_unmarked_covariate_selection.r (all standardised with the means and SDs in 'cov.scaling')
+## habitat covariates are in array habcov[transect, year, k] with k: 1=veg, 2=lit, 3=reed, 4=clump, 5=mown, 6=wat_p2, 7=wat_p3, 8=wat_p4
+## there are no habitat data in 2011 and a few transect-years lack data: missing values are imputed in the model from a transect-specific mean
 
-totals <- apply(y, c(1,3), max, na.rm = TRUE)
-totals[is.na(totals)] <-0
-totals[!is.finite(totals)] <-0
-year.totals<-apply(totals, 2, sum, na.rm = TRUE)
-prop.site <- totals / year.totals
+R <- nrow(y)
+nyears <- dim(y)[3]
+
+## standardise covariates with the same means and SDs as in the unmarked models, so that coefficients are comparable
+scale_cov <- function(x, v) (x - cov.scaling$mean[cov.scaling$covariate==v]) / cov.scaling$sd[cov.scaling$covariate==v]
+
+## habitat covariates: array transect x year x covariate (same transect and year order as y)
+hab.vars <- c("veg","lit","reed","clump","mown","wat_p2","wat_p3","wat_p4")		## order must match k in JAGS model
+habcov <- array(NA, dim = c(R, nyears, length(hab.vars)), dimnames = list(dimnames(y)[[1]], dimnames(y)[[3]], hab.vars))
+for (v in hab.vars) {
+  habcov[,,v] <- scale_cov(siteCovList[[v]][dimnames(y)[[1]], dimnames(y)[[3]]], v)
+}
+apply(is.na(habcov), c(2,3), sum)		## number of missing (= imputed) transects per year and covariate
+
+## survey date: standardised; dates are only missing where no count was done, these are set to the mean (0)
+day <- scale_cov(obs.cov.day[dimnames(y)[[1]], dimnames(y)[[2]], dimnames(y)[[3]]], "day")
+stopifnot(sum(is.na(day) & !is.na(y)) == 0)
+day[is.na(day)] <- 0
+
+## empirical proportion of birds per transect - NO LONGER USED IN MODEL (replaced by habitat model), only kept for comparison
+# totals <- apply(y, c(1,3), max, na.rm = TRUE)
+# totals[!is.finite(totals)] <-0
+# prop.site <- totals / apply(totals, 2, sum)
 
 
 
@@ -118,11 +145,13 @@ prop.site <- totals / year.totals
 ### (because survival is only fraction of time series, and we cannot estimate temporal variability, we keep survival separate)
 
 
-jags.data <- list(ncountyears = dim(y)[3],
+jags.data <- list(ncountyears = nyears,
                   y = y,
-                  nsite = nrow(y),
+                  nsite = R,
                   nrep = ncol(y),
-                  prop.site = prop.site,
+                  habcov = habcov,
+                  ncov = length(hab.vars),
+                  day = day,
                   nscenarios = nscenarios,
                   nprojyears = nprojyears,
                   n_nest_removed = n_nest_removed,
@@ -186,13 +215,48 @@ mean.p[1] ~ dnorm(0.57, 1/(0.04^2))                  # resighting probability fo
 mean.p[2] ~ dnorm(0.26, 1/(0.04^2))T(0,)            # resighting probability for females
 
 
-# PRIORS FOR OBSERVATION MODEL
+# PRIORS FOR OBSERVATION MODEL (DETECTION OF SINGING MALES)
 for(year in 1:ncountyears){
-  p0.count[year]~dunif(0,1)
+  p0.count[year]~dunif(0,1)                  ## annual detection probability at mean date, veg and reed
   logitp0.count[year]<-log(p0.count[year]/(1-p0.count[year]))
 }
+alpha.day~dnorm(0,0.01)				## survey date (linear)
+alpha.day2~dnorm(0,0.01)			## survey date (quadratic)
+alpha.veg~dnorm(0,0.01)				## vegetation height
+alpha.reed~dnorm(0,0.01)			## reed cover
 tau.lp.count<-1/(sigma.p.count*sigma.p.count)
 sigma.p.count~dunif(0,10)
+
+
+# PRIORS FOR HABITAT EFFECTS ON DISTRIBUTION OF MALES AMONG TRANSECTS
+beta.veg~dnorm(0,0.01)				## vegetation height (linear)
+beta.veg2~dnorm(0,0.01)				## vegetation height (quadratic)
+beta.lit~dnorm(0,0.01)				## litter
+beta.reed~dnorm(0,0.01)				## reed cover
+beta.clump~dnorm(0,0.01)			## vegetation clumps
+beta.mown~dnorm(0,0.01)				## proportion of sections mown
+beta.wat2~dnorm(0,0.01)				## proportion of sections with water level category 2
+beta.wat3~dnorm(0,0.01)				## proportion of sections with water level category 3
+beta.wat4~dnorm(0,0.01)				## proportion of sections with water level category 4
+
+for(i in 1:nsite){
+  lam.site[i]~dnorm(0,tau.site)T(-20, 20)		## random transect effect
+}
+tau.site<-1/(sigma.site*sigma.site)
+sigma.site~dunif(0,10)
+
+
+# IMPUTATION OF MISSING HABITAT COVARIATES
+for(k in 1:ncov){
+  tau.cov[k]<-1/(sigma.cov[k]*sigma.cov[k])
+  sigma.cov[k]~dunif(0,10)
+  for(i in 1:nsite){
+    mu.cov[i,k]~dnorm(0,0.01)			## transect-specific mean of covariate k
+    for(year in 1:ncountyears){
+      habcov[i,year,k]~dnorm(mu.cov[i,k],tau.cov[k])		## observed values are data, missing values are imputed
+    }
+  }
+}
 
 
 
@@ -267,19 +331,31 @@ for (t in 2:ncountyears){
    	 Ntot[1,year] <- NadSurv[1,year] + N1[1,year]								## total population
 	   Ntotobs[year] <- max(1,(Ntot[1,year]))*prop.males				## only males are counted, which is 56% of population
 	   Ntotrd[year] <- round(Ntotobs[year])
-	   
+
 	   # N[1:nsite,year] ~ dmulti(prop.site[1:nsite,year], Ntotrd[year])   ## to enforce that site-specific abundances add up to total
-	   
+
+	   ## relative habitat suitability of each transect (no intercept and no year effect, because they cancel out in the proportion)
       for(i in 1:nsite){
-        N[i,year]~dpois(max(0.0005,prop.site[i,year])*Ntotrd[year])            ## poisson instead of binomial to allow count error in both directions due to flexible portioning of pop among count transects
+        log(hab.suit[i,year])<- lam.site[i] +
+                              beta.veg*habcov[i,year,1] + beta.veg2*pow(habcov[i,year,1],2) +
+                              beta.lit*habcov[i,year,2] + beta.reed*habcov[i,year,3] +
+                              beta.clump*habcov[i,year,4] + beta.mown*habcov[i,year,5] +
+                              beta.wat2*habcov[i,year,6] + beta.wat3*habcov[i,year,7] + beta.wat4*habcov[i,year,8]
+      }
+
+      for(i in 1:nsite){
+        prop.site[i,year] <- hab.suit[i,year]/sum(hab.suit[1:nsite,year])     ## proportion of counted males expected on transect i
+        N[i,year]~dpois(prop.site[i,year]*Ntotrd[year])            ## poisson instead of binomial to allow count error in both directions due to flexible portioning of pop among count transects
 
         for(t in 1:nrep){
           y[i,t,year] ~ dbin(p.count[i,t,year],N[i,year])
           p.count[i,t,year] <- exp(lp.count[i,t,year])/(1+exp(lp.count[i,t,year]))
           lp.count[i,t,year] ~ dnorm(mu.lp.count[i,t,year], tau.lp.count)T(-20, 20) # H.c.
-          mu.lp.count[i,t,year]<-logitp0.count[year]
+          mu.lp.count[i,t,year]<-logitp0.count[year] + alpha.day*day[i,t,year] + alpha.day2*pow(day[i,t,year],2) +
+                                 alpha.veg*habcov[i,year,1] + alpha.reed*habcov[i,year,3]
         }
       }
+      totalN.count[year]<-sum(N[1:nsite,year])         ## total number of males on all transects
     }
    
 
@@ -360,24 +436,40 @@ sink()
 # Initial values
 Nst <- apply(ifelse(is.na(y),0,y), c(1, 3), max) + 1
 Nst[is.na(Nst)] <- 1
+habcov.init <- array(ifelse(is.na(habcov), 0, NA), dim = dim(habcov))		## inits only for missing covariate values
 inits <- function(){list(
   z= zInit(as.matrix(AW_CH[,3:7])),
-  prop.phij = rbeta(1,50,5),
   phi.ad = rnorm(1,0.38,0.02),
   mean.p = c(runif(1, 0.4,0.6),runif(1, 0.2,0.3)),
   mphi= c(runif(1, 0.25,0.35),runif(1, 0.45,0.55)),    ## using rbeta results in crazy output and model does not converge at all
-  
-  ### count model
+
+  ### count model - detection
   N = Nst,
-  p0.count = runif(nyears, 0, 1),
-  sigma.p.count = runif(1, 0, 10),
-  
+  p0.count = runif(nyears, 0.2, 0.8),
+  sigma.p.count = runif(1, 0, 1),
+  alpha.day = runif(1, -0.1, 0.1), alpha.day2 = runif(1, -0.1, 0.1),
+  alpha.veg = runif(1, -0.1, 0.1), alpha.reed = runif(1, -0.1, 0.1),
+
+  ### count model - habitat effects on distribution among transects
+  beta.veg = runif(1, -0.1, 0.1), beta.veg2 = runif(1, -0.1, 0.1), beta.lit = runif(1, -0.1, 0.1),
+  beta.reed = runif(1, -0.1, 0.1), beta.clump = runif(1, -0.1, 0.1), beta.mown = runif(1, -0.1, 0.1),
+  beta.wat2 = runif(1, -0.1, 0.1), beta.wat3 = runif(1, -0.1, 0.1), beta.wat4 = runif(1, -0.1, 0.1),
+  sigma.site = runif(1, 0, 1),
+
+  ### imputation of missing habitat covariates
+  mu.cov = matrix(0, R, length(hab.vars)), sigma.cov = rep(1, length(hab.vars)),
+  habcov = habcov.init,
+
   ### fecundity model
   mfec1 = runif(1, 2.8,3.8),
   mfec2 = runif(1, 1.9,3.0))}
 
 # Parameters monitored
-parameters <- c("proj.lambda","Ntot")
+parameters <- c("proj.lambda","Ntot","mean.lambda",
+                "mphi","phi.ad","mean.p","mfec1","mfec2","prop.males",            ## demographic parameters
+                "p0.count","alpha.day","alpha.day2","alpha.veg","alpha.reed","sigma.p.count",     ## detection
+                "beta.veg","beta.veg2","beta.lit","beta.reed","beta.clump","beta.mown","beta.wat2","beta.wat3","beta.wat4",
+                "sigma.site","totalN.count")       ## habitat effects on distribution among transects
 
 
 # MCMC settings
@@ -418,9 +510,9 @@ write.table(out, "output/AQWA_source_pop_scenarios_output.csv", sep=",")
 ntotdf <- data.frame(Ntot = numeric(length = length(ipm.model$mean$Ntot)),
                      cip = numeric(length = length(ipm.model$mean$Ntot)),
                      cim = numeric(length = length(ipm.model$mean$Ntot)),
-                     Scenario = rep(seq(0,15,1), each=47),
-                     year = rep(1:47, nscenarios)) %>%
-  mutate(year=year+2002)
+                     Scenario = rep(n_nest_removed, each=nyears+nprojyears),
+                     year = rep(1:(nyears+nprojyears), nscenarios)) %>%
+  mutate(year=year+as.numeric(dimnames(y)[[3]][1])-1)
 
 ntotdf$Ntot <- as.numeric(t(ipm.model$mean$Ntot))
 ntotdf$cim <- as.numeric(t(ipm.model$q2.5$Ntot))
