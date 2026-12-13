@@ -1,0 +1,29 @@
+I rewrote the commented-out sections 3–6 in AQWA_BMM_data_preparation_multiyear.r as a working section 3. It takes every habitat variable from the raw data and builds unmarked-ready inputs. I ran it end to end: the frames build and a test pcount model fits.
+
+Data limits that shaped the design
+
+No weather or observer data. Neither the CSVs nor the two Excel files have them, so the only detection covariates are survey date (day) and survey round (round).
+No habitat data for 2011. Habitat is recorded per 200 m section, once per transect-year, from 2012 to 2025.
+Undocumented codes became NA. Some values fall outside the ranges in the Guidelines sheet (e.g. 94 sections with Reed = 0, 2 with Nest_place = 3), and these are now set to NA. If you know what Reed = 0 means (probably no reed), it could be recoded to 1 instead.
+What section 3 does
+
+Cleans each section and adds 0/1 indicators for mown, grazed, unused, used last year and willow/birch/alder. Tree height is set to 0 where there are no trees.
+Summarises each transect-year two ways:
+the mean category score: veg, wat, lit, reed, tree, clump, ruts, nest;
+the proportion of sections in each category, e.g. veg_p1–veg_p4, like the 2013 veg1–veg4.
+siteCovList holds one transect × year matrix per covariate, in the same row and column order as AQWA.y, ready for the JAGS model later.
+Stacked format for pcount: each transect-year is one "site". The outputs are y.stacked, siteCovs.stacked (raw values), siteCovs.scaled (standardised, with means and SDs kept in cov.scaling) and obsCovs.stacked.
+Two ready-made frames:
+umf.all: all 1,169 transect-years with counts;
+umf.hab: 2012–2025 transect-years that have the core habitat variables. Use this one for comparing habitat models.
+Things to watch in model selection
+
+Missing data: unmarked drops sites that have missing values in any covariate in a model. Only compare models by AIC when they were fitted to the same sites.
+Patchy variables: tree species (missing for 75 transect-years), used_lastyear (48), nest (39) and tree_height (36) are left out of the complete-case filter. Otherwise they would remove about 15% of the data.
+Example model: pcount(~day+round ~veg+wat+lit+reed+tree+year, data=umf.hab, K=...) fits. Survey date and round are strong predictors of detection, and all the habitat effects are clearly non-zero.
+Other changes and notes
+
+Save block: it used to delete siteCovList and then fail on bugs.data, which referred to the old veg2/wat2 objects. It now removes only temporary objects. I commented out the 2013 manuscript save.
+unmarked isn't installed in your R library. The script still runs without it and saves the stacked inputs; the umf.* frames are only built when the package is installed (install.packages("unmarked")).
+I overwrote data/AQWA_trend_input.RData by mistake while testing. It's the file this script is meant to produce, and I checked that every object already in it is identical to the committed version (AQWA.y, AW, hab, etc.). The only difference is the new objects, including umf.all and umf.hab. It also loads fine without unmarked.
+Not changed: section 7 is still a bare JAGS model{...} block, so sourcing the whole script will error after the save step.

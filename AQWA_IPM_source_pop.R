@@ -473,9 +473,9 @@ parameters <- c("proj.lambda","Ntot","mean.lambda",
 
 
 # MCMC settings
-ni <- 75
-nt <- 5
-nb <- 25
+ni <- 250000
+nt <- 100
+nb <- 125000
 nc <- 4
 
 
@@ -551,7 +551,14 @@ as_tibble(rbind(ipm.model$samples[[1]],ipm.model$samples[[2]],ipm.model$samples[
   dplyr::select(tidyselect::starts_with("proj.lambda")) %>%
   gather(key="Scenario",value="lambda") %>%
   mutate(N_nests=as.numeric(str_extract(Scenario, "(\\d)+"))-1) %>%
+  mutate(group=case_when(
+    N_nests <4 ~ "very few (<4)",
+    N_nests %in% c(4,5,6,7) ~ "some (4-7)",
+    N_nests %in% c(8,9,10,11) ~ "moderate (8-11)",
+    N_nests >11 ~ "many (>11)"
+  )) %>%
   mutate(N_nests=factor(N_nests, levels=as.character(seq(0,15,1)))) %>%
+  mutate(group=factor(group, levels=c("very few (<4)","some (4-7)","moderate (8-11)","many (>11)"))) %>%
   
 
   ### start the plot ###
@@ -560,9 +567,9 @@ as_tibble(rbind(ipm.model$samples[[1]],ipm.model$samples[[2]],ipm.model$samples[
   geom_density(alpha=0.3) +
   #geom_vline(aes(xintercept = 1), colour="indianred3", size=1) +
   geom_segment(aes(x = 1, y = 0, xend = 1, yend = 17), colour="firebrick", linetype = "dashed", linewidth=1)+
-  
+  facet_wrap(~group, ncol = 2, scales="fixed")  +
   labs(x="Future population growth rate", y="Probability density",
-       fill="Number of nests removed annually") +
+       fill="Number of \nnests removed \nper year") +
   scale_fill_viridis_d(alpha=0.3,begin=0,end=0.98,direction=1) +
   scale_color_viridis_d(alpha=1,begin=0,end=0.98,direction=1) +
   
@@ -570,10 +577,12 @@ as_tibble(rbind(ipm.model$samples[[1]],ipm.model$samples[[2]],ipm.model$samples[
         axis.text=element_text(size=18, color="black"), 
         axis.title=element_text(size=20),
         legend.text=element_text(size=12),
-        legend.title = element_text(size=14),
-        legend.position="inside",
-        legend.position.inside=c(0.18,0.72),
-        panel.grid.major = element_line(size=.1, color="grey94"),
+        legend.title = element_text(size=16),
+        # legend.position="none",
+        # legend.position.inside=c(0.18,0.72),
+        strip.text.x=element_text(size=16, color="black"), 
+        strip.background=element_rect(fill="white", colour="black"), 
+        panel.grid.major = element_line(linewidth=.1, color="grey94"),
         panel.grid.minor = element_blank(),
         panel.border = element_rect(fill=NA, colour = "black"))
 
